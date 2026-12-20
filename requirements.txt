@@ -1,0 +1,6 @@
+opencv-python
+numpy
+ultralytics
+flask
+# optional, only for `python main.py --webview`
+# pywebview

@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>2D Court Mapping</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #14181c; color: #ddd;
+               font-family: system-ui, sans-serif; }
+  body { display: flex; flex-direction: column; align-items: center; }
+  #bar { padding: 8px 12px; font-size: 13px; display: flex; gap: 8px; align-items: center; }
+  #dot { width: 10px; height: 10px; border-radius: 50%; background: #c0392b; }
+  #dot.on { background: #2ecc71; }
+  #wrap { flex: 1; min-height: 0; width: 100%; display: flex; justify-content: center; }
+  canvas { max-width: 100%; max-height: 100%; }
+</style>
+</head>
+<body>
+<div id="bar"><span id="dot"></span><span id="status">connecting…</span></div>
+<div id="wrap"><canvas id="c"></canvas></div>
+
+<script>
+(async () => {
+  const cfg = await (await fetch("/config")).json();
+  const { canvasW: W, canvasH: H, courtW, courtH, margin: M, scale: S } = cfg;
+
+  const canvas = document.getElementById("c");
+  const ctx = canvas.getContext("2d");
+  const dpr = window.devicePixelRatio || 1;
+  canvas.width = W * dpr;
+  canvas.height = H * dpr;
+  canvas.style.aspectRatio = `${W} / ${H}`;
+  ctx.scale(dpr, dpr);
+
+  const line = (x1, y1, x2, y2, w = 1) => {
+    ctx.lineWidth = w; ctx.beginPath();
+    ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+  };
+
+  function drawCourt() {
+    ctx.fillStyle = "rgb(40,70,40)";            // surround
+    ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = "rgb(50,80,110)";           // court surface
+    ctx.fillRect(M, M, courtW, courtH);
+    ctx.strokeStyle = "#fff";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(M, M, courtW, courtH);
+
+    const s = (10.97 - 8.23) / 2 * S;           // singles sidelines
+    line(M + s, M, M + s, M + courtH);
+    line(M + courtW - s, M, M + courtW - s, M + courtH);
+
+    const netY = M + courtH / 2;                // net
+    line(M, netY, M + courtW, netY, 2);
+
+    const so = 6.40 * S;                        // service lines
+    line(M + s, netY - so, M + courtW - s, netY - so);
+    line(M + s, netY + so, M + courtW - s, netY + so);
+    line(M + courtW / 2, netY - so, M + courtW / 2, netY + so);  // centre line
+  }
+
+  function draw(d) {
+    drawCourt();
+
+    // ball trail with fading thickness
+    const t = d.trail || [];
+    ctx.strokeStyle = "rgb(255,255,0)";
+    ctx.lineCap = "round";
+    for (let k = 1; k < t.length; k++) {
+      line(t[k-1][0], t[k-1][1], t[k][0], t[k][1], Math.max(1, Math.floor(3 * k / t.length)));
+    }
+    if (d.ball) {
+      ctx.fillStyle = "rgb(255,255,0)";
+      ctx.beginPath(); ctx.arc(d.ball[0], d.ball[1], 6, 0, Math.PI * 2); ctx.fill();
+    }
+
+    // players
+    ctx.font = "14px system-ui, sans-serif";
+    for (const p of d.players || []) {
+      ctx.fillStyle = "rgb(0,255,0)";
+      ctx.beginPath(); ctx.arc(p.x, p.y, 8, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "#fff";
+      ctx.fillText(p.id, p.x + 10, p.y - 10);
+    }
+  }
+
+  drawCourt();
+
+  const dot = document.getElementById("dot");
+  const status = document.getElementById("status");
+  const es = new EventSource("/stream");
+  es.onopen = () => { dot.classList.add("on"); status.textContent = "live"; };
+  es.onerror = () => { dot.classList.remove("on"); status.textContent = "disconnected"; };
+  es.onmessage = (e) => draw(JSON.parse(e.data));
+})();
+</script>
+</body>
+</html>
